@@ -99,7 +99,7 @@ function rabbit_fox_hawk(
     )
 
     model = StandardABM(Animal, space; agent_step! = animal_step!, 
-                        model_step! = model_step!, rng, properties)
+                        model_step! = rabbit_fox_hawk_step!, rng, properties)
 
     ## spawn each animal at a random walkable position according to its pathfinder
     for _ in 1:n_rabbits
@@ -108,7 +108,7 @@ function rabbit_fox_hawk(
     end
     for _ in 1:n_foxes
         pos = random_walkable(model, model.landfinder)
-        add_agent!(pos, Rabbit, model, rand(abmrng(model), Δe_rabbit:2Δe_rabbit))
+        add_agent!(pos, Fox, model, rand(abmrng(model), Δe_rabbit:2Δe_rabbit))
     end
     for _ in 1:n_hawks
         pos = random_walkable(model, model.airfinder)
@@ -162,7 +162,7 @@ function rabbit_step!(rabbit, model)
             x.type == :fox || x.type == :hawk
             ]
     ## If the rabbit sees a predator and isn't already moving somewhere
-    if !isempty(predators) && is_stationary(rabbit, model.landfinder)
+    if !isempty(predators) && Pathfinding.is_stationary(rabbit, model.landfinder)
         ## Try and get an ideal direction away from predators
         direction = (0., 0., 0.)
         for predator in predators
@@ -186,7 +186,7 @@ function rabbit_step!(rabbit, model)
             position = rabbit.pos .+ direction .* (model.rabbit_vision / 2.)
             chosen_position = random_walkable(position, model, model.landfinder, model.rabbit_vision / 2.)
         end
-        plan_route!(rabbit, chosen_position, model.landfinder)
+        Pathfinding.plan_route!(rabbit, chosen_position, model.landfinder)
     end
 
     ## Reproduce with a random probability, scaling according to the time passed each
@@ -194,8 +194,8 @@ function rabbit_step!(rabbit, model)
     rand(abmrng(model)) <= model.rabbit_repr * model.dt && reproduce!(rabbit, model)
 
     ## If the rabbit isn't already moving somewhere, move to a random spot
-    if is_stationary(rabbit, model.landfinder)
-        plan_route!(
+    if Pathfinding.is_stationary(rabbit, model.landfinder)
+        Pathfinding.plan_route!(
             rabbit,
             random_walkable(rabbit.pos, model, model.landfinder, model.rabbit_vision),
             model.landfinder
@@ -203,7 +203,7 @@ function rabbit_step!(rabbit, model)
     end
 
     ## Move along the route planned above
-    move_along_route!(rabbit, model, model.landfinder, model.rabbit_speed, model.dt)
+    Pathfinding.move_along_route!(rabbit, model, model.landfinder, model.rabbit_speed, model.dt)
 end
 
 # Foxes hunt for rabbits, and eat rabbits within a unit radius of its position.
@@ -230,23 +230,23 @@ function fox_step!(fox, model)
     rand(abmrng(model)) <= model.fox_repr * model.dt && reproduce!(fox, model)
 
     ## If the fox isn't already moving somewhere
-    if is_stationary(fox, model.landfinder)
+    if Pathfinding.is_stationary(fox, model.landfinder)
         ## Look for any nearby rabbits
         prey = [x for x in nearby_agents(fox, model, model.fox_vision) if x.type == :rabbit]
         if isempty(prey)
             ## Move anywhere if no rabbits were found
-            plan_route!(
+            Pathfinding.plan_route!(
                 fox,
                 random_walkable(fox.pos, model, model.landfinder, model.fox_vision),
                 model.landfinder,
             )
         else
             ## Move toward a random rabbit
-            plan_route!(fox, rand(abmrng(model), map(x -> x.pos, prey)), model.landfinder)
+            Pathfinding.plan_route!(fox, rand(abmrng(model), map(x -> x.pos, prey)), model.landfinder)
         end
     end
 
-    move_along_route!(fox, model, model.landfinder, model.fox_speed, model.dt)
+    Pathfinding.move_along_route!(fox, model, model.landfinder, model.fox_speed, model.dt)
 end
 
 # Hawks function similarly to foxes, except they can also fly. They dive down for prey and
@@ -260,7 +260,7 @@ function hawk_step!(hawk, model)
         remove_agent!(rand(abmrng(model), food), model, model.airfinder)
         hawk.energy += model.Δe_rabbit
         ## Fly back up
-        plan_route!(hawk, hawk.pos .+ (0., 0., 7.), model.airfinder)
+        Pathfinding.plan_route!(hawk, hawk.pos .+ (0., 0., 7.), model.airfinder)
     end
 
     ## The rest of the stepping function is similar to that of foxes, except hawks use a
@@ -273,20 +273,20 @@ function hawk_step!(hawk, model)
 
     rand(abmrng(model)) <= model.hawk_repr * model.dt && reproduce!(hawk, model)
 
-    if is_stationary(hawk, model.airfinder)
+    if Pathfinding.is_stationary(hawk, model.airfinder)
         prey = [x for x in nearby_agents(hawk, model, model.hawk_vision) if x.type == :rabbit]
         if isempty(prey)
-            plan_route!(
+            Pathfinding.plan_route!(
                 hawk,
                 random_walkable(hawk.pos, model, model.airfinder, model.hawk_vision),
                 model.airfinder,
             )
         else
-            plan_route!(hawk, rand(abmrng(model), map(x -> x.pos, prey)), model.airfinder)
+            Pathfinding.plan_route!(hawk, rand(abmrng(model), map(x -> x.pos, prey)), model.airfinder)
         end
     end
 
-    move_along_route!(hawk, model, model.airfinder, model.hawk_speed, model.dt)
+    Pathfinding.move_along_route!(hawk, model, model.airfinder, model.hawk_speed, model.dt)
 end
 
 # This function is called when an animal reproduces. The animal loses half its energy, and
@@ -299,7 +299,7 @@ end
 
 # The model stepping function simulates the growth of grass
 
-function model_step!(model)
+function rabbit_fox_hawk_step!(model)
     ## To prevent copying of data, obtain a view of the part of the grass matrix that
     ## doesn't have any grass, and grass can grow there
     growable = view(

@@ -42,13 +42,13 @@ end
 # parallelized with `Threads.@threads`
 function model_step!(model)
     Threads.@threads for agent in allagents(model)
-        tax_agent!(agent)
+        tax_agent!(agent, model)
     end
 end
 
 # In the simulation agents only get older (eventually dying) and accumulate their residual wage
 # after paying taxes
-function tax_agent!(agent)
+function tax_agent!(agent, model)
     !agent.alive && return
     agent.age += 1
     agent.wealth += agent.wage - (agent.wage < 1000 ? 0.0 : agent.wage * 0.2)
